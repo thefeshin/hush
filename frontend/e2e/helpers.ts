@@ -1,4 +1,4 @@
-import { expect, type APIRequestContext, request as playwrightRequest, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { expect, type APIRequestContext, type APIResponse, request as playwrightRequest, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import crypto from 'node:crypto';
 
 const BACKEND_ORIGIN = process.env.PLAYWRIGHT_BACKEND_ORIGIN ?? 'http://127.0.0.1:8000';
@@ -6,6 +6,13 @@ const VAULT_WORDS = (process.env.PLAYWRIGHT_VAULT_WORDS ?? 'alpha beta gamma del
 const DEFAULT_PASSWORD = process.env.PLAYWRIGHT_TEST_PASSWORD ?? 'ChangeMe123!';
 const BOOTSTRAP_CIPHERTEXT = Buffer.from('bootstrap-message').toString('base64');
 const BOOTSTRAP_IV = Buffer.from('0123456789ab').toString('base64');
+
+type CachedVaultToken = {
+  token: string;
+  expiresAt: number;
+};
+
+let cachedVaultToken: CachedVaultToken | null = null;
 
 export interface AuthSession {
   context: BrowserContext;
@@ -18,7 +25,12 @@ export interface AuthSession {
   };
 }
 
-async function getVaultToken(api: APIRequestContext): Promise<string> {
+async function getVaultToken(api: APIRequestContext, forceRefresh = false): Promise<string> {
+  const now = Date.now();
+  if (!forceRefresh && cachedVaultToken && cachedVaultToken.expiresAt > now) {
+    return cachedVaultToken.token;
+  }
+
   const response = await api.post('/api/auth/vault', {
     data: {
       words: VAULT_WORDS,
@@ -27,7 +39,26 @@ async function getVaultToken(api: APIRequestContext): Promise<string> {
   expect(response.ok()).toBeTruthy();
 
   const payload = await response.json();
-  return payload.vault_token as string;
+  const token = payload.vault_token as string;
+  const expiresIn = Number(payload.expires_in ?? 300);
+  cachedVaultToken = {
+    token,
+    // Keep a small safety window to avoid near-expiry reuse.
+    expiresAt: Date.now() + Math.max(1, expiresIn - 5) * 1000,
+  };
+  return token;
+}
+
+async function readApiErrorCode(response: APIResponse): Promise<string | null> {
+  try {
+    const payload = await response.json() as {
+      detail?: { error?: string };
+      error?: string;
+    };
+    return payload?.detail?.error ?? payload?.error ?? null;
+  } catch {
+    return null;
+  }
 }
 
 async function registerOrLoginUser(
@@ -35,15 +66,25 @@ async function registerOrLoginUser(
   username: string,
   password: string,
 ): Promise<void> {
-  const vaultToken = await getVaultToken(api);
-
-  const registerResponse = await api.post('/api/auth/register', {
+  let vaultToken = await getVaultToken(api);
+  let registerResponse = await api.post('/api/auth/register', {
     data: {
       vault_token: vaultToken,
       username,
       password,
     },
   });
+
+  if (registerResponse.status() === 401 && await readApiErrorCode(registerResponse) === 'invalid_vault_token') {
+    vaultToken = await getVaultToken(api, true);
+    registerResponse = await api.post('/api/auth/register', {
+      data: {
+        vault_token: vaultToken,
+        username,
+        password,
+      },
+    });
+  }
 
   if (registerResponse.ok()) {
     return;
@@ -51,13 +92,23 @@ async function registerOrLoginUser(
 
   expect(registerResponse.status(), `register response for ${username}`).toBe(409);
 
-  const loginResponse = await api.post('/api/auth/login', {
+  let loginResponse = await api.post('/api/auth/login', {
     data: {
       vault_token: vaultToken,
       username,
       password,
     },
   });
+  if (loginResponse.status() === 401 && await readApiErrorCode(loginResponse) === 'invalid_vault_token') {
+    vaultToken = await getVaultToken(api, true);
+    loginResponse = await api.post('/api/auth/login', {
+      data: {
+        vault_token: vaultToken,
+        username,
+        password,
+      },
+    });
+  }
   expect(loginResponse.ok()).toBeTruthy();
 }
 
@@ -75,15 +126,29 @@ async function unlockVaultAndEnterChat(page: Page, username: string, password: s
   await vaultInput.fill(VAULT_WORDS);
   await page.getByRole('button', { name: 'Continue' }).click();
 
-  await page.waitForTimeout(250);
+  try {
+    await Promise.race([
+      page.waitForURL(/\/conversations/, { timeout: 20000 }),
+      page.waitForURL(/\/login/, { timeout: 20000 }),
+    ]);
+  } catch (error) {
+    const currentUrl = page.url();
+    const visibleError = await page
+      .getByText(/Invalid passphrase|Too many requests|Authentication failed|Invalid credentials/i)
+      .first()
+      .textContent()
+      .catch(() => null);
+    throw new Error(
+      `Vault unlock did not navigate (url=${currentUrl}, visibleError=${visibleError ?? 'none'}): ${String(error)}`,
+    );
+  }
 
   if (page.url().includes('/login')) {
     await page.getByLabel('Username').fill(username);
     await page.getByLabel('Password').fill(password);
     await page.getByRole('button', { name: 'Login' }).click();
+    await expect(page).toHaveURL(/\/conversations/, { timeout: 20000 });
   }
-
-  await expect(page).toHaveURL(/\/conversations/, { timeout: 20000 });
 }
 
 export function uniqueUsername(prefix: string): string {
