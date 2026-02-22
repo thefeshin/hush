@@ -6,7 +6,7 @@ import {
   didForceWebSocketFailure,
   expectSingleMessageBubble,
   forceFirstWebSocketMessageSendFailure,
-  openConversation,
+  openConversationWithAuth,
   sendComposerMessage,
   uniqueUsername,
   waitForMessageBubble,
@@ -19,8 +19,18 @@ test.describe('Realtime integration smoke @smoke @full', () => {
 
     try {
       await bootstrapDirectConversation(sender, recipient);
-      await openConversation(sender.page, recipient.user.username);
-      await openConversation(recipient.page, sender.user.username);
+      await openConversationWithAuth(
+        sender.page,
+        recipient.user.username,
+        sender.user.username,
+        sender.user.password,
+      );
+      await openConversationWithAuth(
+        recipient.page,
+        sender.user.username,
+        recipient.user.username,
+        recipient.user.password,
+      );
 
       await recipient.context.setOffline(true);
       await recipient.page.waitForTimeout(600);
@@ -42,8 +52,18 @@ test.describe('Realtime integration smoke @smoke @full', () => {
 
     try {
       await bootstrapDirectConversation(sender, recipient);
-      await openConversation(sender.page, recipient.user.username);
-      await openConversation(recipient.page, sender.user.username);
+      await openConversationWithAuth(
+        sender.page,
+        recipient.user.username,
+        sender.user.username,
+        sender.user.password,
+      );
+      await openConversationWithAuth(
+        recipient.page,
+        sender.user.username,
+        recipient.user.username,
+        recipient.user.password,
+      );
 
       await sender.context.setOffline(true);
 
@@ -77,8 +97,18 @@ test.describe('Realtime integration smoke @smoke @full', () => {
 
     try {
       await bootstrapDirectConversation(sender, recipient);
-      await openConversation(sender.page, recipient.user.username);
-      await openConversation(recipient.page, sender.user.username);
+      await openConversationWithAuth(
+        sender.page,
+        recipient.user.username,
+        sender.user.username,
+        sender.user.password,
+      );
+      await openConversationWithAuth(
+        recipient.page,
+        sender.user.username,
+        recipient.user.username,
+        recipient.user.password,
+      );
 
       await sender.context.setOffline(true);
 
@@ -109,8 +139,18 @@ test.describe('Realtime integration smoke @smoke @full', () => {
 
     try {
       await bootstrapDirectConversation(sender, recipient);
-      await openConversation(sender.page, recipient.user.username);
-      await openConversation(recipient.page, sender.user.username);
+      await openConversationWithAuth(
+        sender.page,
+        recipient.user.username,
+        sender.user.username,
+        sender.user.password,
+      );
+      await openConversationWithAuth(
+        recipient.page,
+        sender.user.username,
+        recipient.user.username,
+        recipient.user.password,
+      );
 
       await sender.context.setOffline(true);
 

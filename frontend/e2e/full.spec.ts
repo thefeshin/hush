@@ -3,7 +3,7 @@ import {
   bootstrapDirectConversation,
   closeSession,
   createAuthenticatedSession,
-  openConversation,
+  openConversationWithAuth,
   sendComposerMessage,
   uniqueUsername,
   waitForMessageBubble,
@@ -16,8 +16,18 @@ test.describe('Realtime integration full coverage @full', () => {
 
     try {
       await bootstrapDirectConversation(sender, recipient);
-      await openConversation(sender.page, recipient.user.username);
-      await openConversation(recipient.page, sender.user.username);
+      await openConversationWithAuth(
+        sender.page,
+        recipient.user.username,
+        sender.user.username,
+        sender.user.password,
+      );
+      await openConversationWithAuth(
+        recipient.page,
+        sender.user.username,
+        recipient.user.username,
+        recipient.user.password,
+      );
 
       await sender.page.locator('select[title="Disappear after seen"]').selectOption('15');
 
