@@ -1,0 +1,502 @@
+name: Integration
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  schedule:
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+    inputs:
+      scope:
+        description: Integration scope
+        required: true
+        type: choice
+        default: smoke
+        options:
+          - smoke
+          - full
+
+permissions:
+  contents: read
+
+concurrency:
+  group: integration-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHON_VERSION: '3.12'
+  NODE_VERSION: '20'
+  BACKEND_URL: http://127.0.0.1:8000
+  FRONTEND_URL: http://127.0.0.1:3000
+  DATABASE_URL: postgresql://hush:hush@127.0.0.1:5432/hush_ci
+  AUTH_HASH: 3ZtXDrh4w/Ho06Orq1sjNKbWG64efDQLenFXGIyZkS0=
+  KDF_SALT: MDEyMzQ1Njc4OWFiY2RlZg==
+  JWT_SECRET: ci-jwt-secret
+  PLAYWRIGHT_VAULT_WORDS: alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu
+
+jobs:
+  backend-smoke:
+    name: Integration | Backend realtime smoke
+    if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.event.inputs.scope == 'smoke')
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: hush
+          POSTGRES_PASSWORD: hush
+          POSTGRES_DB: hush_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U hush -d hush_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Integration | Checkout source
+        uses: actions/checkout@v4
+
+      - name: Integration | Setup Python ${{ env.PYTHON_VERSION }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: |
+            backend/requirements.txt
+            backend/requirements-dev.txt
+
+      - name: Integration | Install backend dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r backend/requirements.txt -r backend/requirements-dev.txt
+
+      - name: Integration | Start backend under test
+        working-directory: backend
+        env:
+          DATABASE_URL: ${{ env.DATABASE_URL }}
+          AUTH_HASH: ${{ env.AUTH_HASH }}
+          KDF_SALT: ${{ env.KDF_SALT }}
+          JWT_SECRET: ${{ env.JWT_SECRET }}
+          FRONTEND_URL: ${{ env.FRONTEND_URL }}
+        run: |
+          nohup python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 > ../backend-ci.log 2>&1 &
+          echo $! > ../backend-ci.pid
+
+      - name: Integration | Wait for backend health endpoints
+        run: |
+          for attempt in {1..60}; do
+            if curl -fsS "$BACKEND_URL/health" >/dev/null && curl -fsS "$BACKEND_URL/health/db" >/dev/null; then
+              echo "Backend is healthy"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Backend did not become healthy in time"
+          tail -n 200 backend-ci.log || true
+          exit 1
+
+      - name: Integration | Run backend smoke scenarios
+        env:
+          INTEGRATION_BASE_URL: ${{ env.BACKEND_URL }}
+          INTEGRATION_WS_URL: ws://127.0.0.1:8000/ws
+          INTEGRATION_JWT_SECRET: ${{ env.JWT_SECRET }}
+        run: PYTHONPATH=backend pytest -q backend/tests/integration -m smoke -rA
+
+      - name: Integration | Stop backend process
+        if: always()
+        run: |
+          if [ -f backend-ci.pid ]; then
+            kill "$(cat backend-ci.pid)" || true
+          fi
+
+      - name: Integration | Capture Postgres logs (failure)
+        if: failure()
+        run: docker logs ${{ job.services.postgres.id }} > postgres.log
+
+      - name: Integration | Upload backend logs (failure)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: integration-backend-smoke-logs
+          path: |
+            backend-ci.log
+            postgres.log
+
+  frontend-smoke:
+    name: Integration | Frontend E2E smoke
+    if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.event.inputs.scope == 'smoke')
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: hush
+          POSTGRES_PASSWORD: hush
+          POSTGRES_DB: hush_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U hush -d hush_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Integration | Checkout source
+        uses: actions/checkout@v4
+
+      - name: Integration | Setup Python ${{ env.PYTHON_VERSION }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: |
+            backend/requirements.txt
+            backend/requirements-dev.txt
+
+      - name: Integration | Setup Node.js ${{ env.NODE_VERSION }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Integration | Install backend dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r backend/requirements.txt -r backend/requirements-dev.txt
+
+      - name: Integration | Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Integration | Install Playwright test runner
+        working-directory: frontend
+        run: npm install --no-save @playwright/test@1.50.1
+
+      - name: Integration | Install Playwright browser dependencies
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+
+      - name: Integration | Build frontend production assets
+        working-directory: frontend
+        run: npm run build
+
+      - name: Integration | Start backend under test
+        working-directory: backend
+        env:
+          DATABASE_URL: ${{ env.DATABASE_URL }}
+          AUTH_HASH: ${{ env.AUTH_HASH }}
+          KDF_SALT: ${{ env.KDF_SALT }}
+          JWT_SECRET: ${{ env.JWT_SECRET }}
+          FRONTEND_URL: ${{ env.FRONTEND_URL }}
+        run: |
+          nohup python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 > ../backend-ci.log 2>&1 &
+          echo $! > ../backend-ci.pid
+
+      - name: Integration | Wait for backend health endpoints
+        run: |
+          for attempt in {1..60}; do
+            if curl -fsS "$BACKEND_URL/health" >/dev/null && curl -fsS "$BACKEND_URL/health/db" >/dev/null; then
+              echo "Backend is healthy"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Backend did not become healthy in time"
+          tail -n 200 backend-ci.log || true
+          exit 1
+
+      - name: Integration | Start frontend preview server
+        working-directory: frontend
+        run: |
+          nohup npm run preview -- --host 127.0.0.1 --port 3000 > ../frontend-preview.log 2>&1 &
+          echo $! > ../frontend-preview.pid
+
+      - name: Integration | Wait for frontend preview
+        run: |
+          for attempt in {1..60}; do
+            if curl -fsS "$FRONTEND_URL" >/dev/null; then
+              echo "Frontend preview is ready"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Frontend preview did not become ready in time"
+          tail -n 200 frontend-preview.log || true
+          exit 1
+
+      - name: Integration | Run frontend smoke scenarios
+        working-directory: frontend
+        env:
+          PLAYWRIGHT_BASE_URL: ${{ env.FRONTEND_URL }}
+          PLAYWRIGHT_BACKEND_ORIGIN: ${{ env.BACKEND_URL }}
+          PLAYWRIGHT_VAULT_WORDS: ${{ env.PLAYWRIGHT_VAULT_WORDS }}
+          PLAYWRIGHT_TEST_PASSWORD: ChangeMe123!
+        run: npm run test:e2e:smoke
+
+      - name: Integration | Stop frontend preview process
+        if: always()
+        run: |
+          if [ -f frontend-preview.pid ]; then
+            kill "$(cat frontend-preview.pid)" || true
+          fi
+
+      - name: Integration | Stop backend process
+        if: always()
+        run: |
+          if [ -f backend-ci.pid ]; then
+            kill "$(cat backend-ci.pid)" || true
+          fi
+
+      - name: Integration | Capture Postgres logs (failure)
+        if: failure()
+        run: docker logs ${{ job.services.postgres.id }} > postgres.log
+
+      - name: Integration | Upload frontend diagnostics (failure)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: integration-frontend-smoke-artifacts
+          path: |
+            backend-ci.log
+            frontend-preview.log
+            postgres.log
+            frontend/playwright-report
+            frontend/test-results
+
+  backend-full:
+    name: Integration | Backend realtime full
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && github.event.inputs.scope == 'full')
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: hush
+          POSTGRES_PASSWORD: hush
+          POSTGRES_DB: hush_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U hush -d hush_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Integration | Checkout source
+        uses: actions/checkout@v4
+
+      - name: Integration | Setup Python ${{ env.PYTHON_VERSION }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: |
+            backend/requirements.txt
+            backend/requirements-dev.txt
+
+      - name: Integration | Install backend dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r backend/requirements.txt -r backend/requirements-dev.txt
+
+      - name: Integration | Start backend under test
+        working-directory: backend
+        env:
+          DATABASE_URL: ${{ env.DATABASE_URL }}
+          AUTH_HASH: ${{ env.AUTH_HASH }}
+          KDF_SALT: ${{ env.KDF_SALT }}
+          JWT_SECRET: ${{ env.JWT_SECRET }}
+          FRONTEND_URL: ${{ env.FRONTEND_URL }}
+        run: |
+          nohup python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 > ../backend-ci.log 2>&1 &
+          echo $! > ../backend-ci.pid
+
+      - name: Integration | Wait for backend health endpoints
+        run: |
+          for attempt in {1..60}; do
+            if curl -fsS "$BACKEND_URL/health" >/dev/null && curl -fsS "$BACKEND_URL/health/db" >/dev/null; then
+              echo "Backend is healthy"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Backend did not become healthy in time"
+          tail -n 200 backend-ci.log || true
+          exit 1
+
+      - name: Integration | Run backend full integration scenarios
+        env:
+          INTEGRATION_BASE_URL: ${{ env.BACKEND_URL }}
+          INTEGRATION_WS_URL: ws://127.0.0.1:8000/ws
+          INTEGRATION_JWT_SECRET: ${{ env.JWT_SECRET }}
+        run: PYTHONPATH=backend pytest -q backend/tests/integration -rA
+
+      - name: Integration | Stop backend process
+        if: always()
+        run: |
+          if [ -f backend-ci.pid ]; then
+            kill "$(cat backend-ci.pid)" || true
+          fi
+
+      - name: Integration | Capture Postgres logs (failure)
+        if: failure()
+        run: docker logs ${{ job.services.postgres.id }} > postgres.log
+
+      - name: Integration | Upload backend logs (failure)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: integration-backend-full-logs
+          path: |
+            backend-ci.log
+            postgres.log
+
+  frontend-full:
+    name: Integration | Frontend E2E full
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && github.event.inputs.scope == 'full')
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: hush
+          POSTGRES_PASSWORD: hush
+          POSTGRES_DB: hush_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U hush -d hush_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Integration | Checkout source
+        uses: actions/checkout@v4
+
+      - name: Integration | Setup Python ${{ env.PYTHON_VERSION }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: |
+            backend/requirements.txt
+            backend/requirements-dev.txt
+
+      - name: Integration | Setup Node.js ${{ env.NODE_VERSION }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Integration | Install backend dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r backend/requirements.txt -r backend/requirements-dev.txt
+
+      - name: Integration | Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Integration | Install Playwright test runner
+        working-directory: frontend
+        run: npm install --no-save @playwright/test@1.50.1
+
+      - name: Integration | Install Playwright browser dependencies
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+
+      - name: Integration | Build frontend production assets
+        working-directory: frontend
+        run: npm run build
+
+      - name: Integration | Start backend under test
+        working-directory: backend
+        env:
+          DATABASE_URL: ${{ env.DATABASE_URL }}
+          AUTH_HASH: ${{ env.AUTH_HASH }}
+          KDF_SALT: ${{ env.KDF_SALT }}
+          JWT_SECRET: ${{ env.JWT_SECRET }}
+          FRONTEND_URL: ${{ env.FRONTEND_URL }}
+        run: |
+          nohup python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 > ../backend-ci.log 2>&1 &
+          echo $! > ../backend-ci.pid
+
+      - name: Integration | Wait for backend health endpoints
+        run: |
+          for attempt in {1..60}; do
+            if curl -fsS "$BACKEND_URL/health" >/dev/null && curl -fsS "$BACKEND_URL/health/db" >/dev/null; then
+              echo "Backend is healthy"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Backend did not become healthy in time"
+          tail -n 200 backend-ci.log || true
+          exit 1
+
+      - name: Integration | Start frontend preview server
+        working-directory: frontend
+        run: |
+          nohup npm run preview -- --host 127.0.0.1 --port 3000 > ../frontend-preview.log 2>&1 &
+          echo $! > ../frontend-preview.pid
+
+      - name: Integration | Wait for frontend preview
+        run: |
+          for attempt in {1..60}; do
+            if curl -fsS "$FRONTEND_URL" >/dev/null; then
+              echo "Frontend preview is ready"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Frontend preview did not become ready in time"
+          tail -n 200 frontend-preview.log || true
+          exit 1
+
+      - name: Integration | Run frontend full integration scenarios
+        working-directory: frontend
+        env:
+          PLAYWRIGHT_BASE_URL: ${{ env.FRONTEND_URL }}
+          PLAYWRIGHT_BACKEND_ORIGIN: ${{ env.BACKEND_URL }}
+          PLAYWRIGHT_VAULT_WORDS: ${{ env.PLAYWRIGHT_VAULT_WORDS }}
+          PLAYWRIGHT_TEST_PASSWORD: ChangeMe123!
+        run: npm run test:e2e:full
+
+      - name: Integration | Stop frontend preview process
+        if: always()
+        run: |
+          if [ -f frontend-preview.pid ]; then
+            kill "$(cat frontend-preview.pid)" || true
+          fi
+
+      - name: Integration | Stop backend process
+        if: always()
+        run: |
+          if [ -f backend-ci.pid ]; then
+            kill "$(cat backend-ci.pid)" || true
+          fi
+
+      - name: Integration | Capture Postgres logs (failure)
+        if: failure()
+        run: docker logs ${{ job.services.postgres.id }} > postgres.log
+
+      - name: Integration | Upload frontend diagnostics (failure)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: integration-frontend-full-artifacts
+          path: |
+            backend-ci.log
+            frontend-preview.log
+            postgres.log
+            frontend/playwright-report
+            frontend/test-results

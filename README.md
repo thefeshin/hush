@@ -1,19 +1,29 @@
-# HUSH - Zero-Knowledge Encrypted Chat Vault
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset=".github/images/hush-banner-black.png">
+    <source media="(prefers-color-scheme: dark)" srcset=".github/images/hush-banner-white.png">
+    <img src=".github/images/hush-banner-black.png" alt="HUSH" width="860">
+  </picture>
+</p>
 
-[![GitHub Stars](https://img.shields.io/github/stars/thefeshin/hush?style=for-the-badge)](https://github.com/thefeshin/hush/stargazers)
-[![GitHub Forks](https://img.shields.io/github/forks/thefeshin/hush?style=for-the-badge)](https://github.com/thefeshin/hush/network/members)
-[![License](https://img.shields.io/github/license/thefeshin/hush?style=for-the-badge)](https://github.com/thefeshin/hush/blob/main/LICENSE)
+<p align="center">
+  <a href="https://github.com/thefeshin/hush/stargazers"><img src="https://img.shields.io/github/stars/thefeshin/hush?style=flat-square" alt="GitHub Stars"></a>
+  <a href="https://github.com/thefeshin/hush/network/members"><img src="https://img.shields.io/github/forks/thefeshin/hush?style=flat-square" alt="GitHub Forks"></a>
+  <a href="https://github.com/thefeshin/hush/blob/main/LICENSE"><img src="https://img.shields.io/github/license/thefeshin/hush?style=flat-square" alt="License"></a>
+</p>
 
-![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white)
-![React](https://img.shields.io/badge/React-20232A?style=for-the-badge&logo=react&logoColor=61DAFB)
-![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white)
-![PostgreSQL](https://img.shields.io/badge/PostgreSQL-316192?style=for-the-badge&logo=postgresql&logoColor=white)
-![Docker](https://img.shields.io/badge/Docker-2496ED?style=for-the-badge&logo=docker&logoColor=white)
-![Nginx](https://img.shields.io/badge/Nginx-009639?style=for-the-badge&logo=nginx&logoColor=white)
+<p align="center">
+  <img src="https://img.shields.io/badge/FastAPI-009688?style=flat-square&logo=fastapi&logoColor=white" alt="FastAPI">
+  <img src="https://img.shields.io/badge/React-20232A?style=flat-square&logo=react&logoColor=61DAFB" alt="React">
+  <img src="https://img.shields.io/badge/TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript">
+  <img src="https://img.shields.io/badge/PostgreSQL-316192?style=flat-square&logo=postgresql&logoColor=white" alt="PostgreSQL">
+  <img src="https://img.shields.io/badge/Docker-2496ED?style=flat-square&logo=docker&logoColor=white" alt="Docker">
+  <img src="https://img.shields.io/badge/Nginx-009639?style=flat-square&logo=nginx&logoColor=white" alt="Nginx">
+</p>
 
 English | [فارسی](README.fa.md) | [License](LICENSE)
 
-HUSH is a self-hosted private messaging vault focused on client-side cryptography and minimal server trust. The backend relays encrypted payloads and stores only metadata needed for routing, discovery, and session management. It’s built with Iran’s internet reality in mind: recurring shutdowns, filtering, packet disruption, and periods where even SMS can be restricted or unreliable. In those conditions, local messenger options are often assumed to be monitored, leaving few trusted internal choices for private communication.
+HUSH is a self-hosted private messaging relay focused on client-side cryptography and minimal server trust. The backend relays encrypted payloads and stores only metadata needed for routing, discovery, and session management. It should be treated as a client-side encrypted chat relay, not as a strict zero-knowledge vault. It’s built with Iran’s internet reality in mind: recurring shutdowns, filtering, packet disruption, and periods where even SMS can be restricted or unreliable. In those conditions, local messenger options are often assumed to be monitored, leaving few trusted internal choices for private communication.
 
 ## Table of Contents
 
@@ -25,7 +35,9 @@ HUSH is a self-hosted private messaging vault focused on client-side cryptograph
 - [Guided deployment (recommended)](#guided-deployment-recommended)
 - [Manual Docker deployment](#manual-docker-deployment)
 - [Local Development (Manual, No hush.sh local mode)](#local-development-manual-no-hushsh-local-mode)
+- [CI Quality Gates](#ci-quality-gates)
 - [CI Parity Checks](#ci-parity-checks)
+- [CI Troubleshooting](#ci-troubleshooting)
 - [Offline Deployment (Air-Gapped)](#offline-deployment-air-gapped)
 - [On internet-connected machine](#on-internet-connected-machine)
 - [Transfer to air-gapped machine](#transfer-to-air-gapped-machine)
@@ -128,9 +140,30 @@ npm run dev
 
 Frontend runs at `http://localhost:3000` (configured in `frontend/vite.config.ts`).
 
+## CI Quality Gates
+
+The repository now uses two CI workflows:
+
+- Fast gates (`.github/workflows/ci.yml`) on every `push`, `pull_request`, and manual dispatch:
+  - `Frontend | Test and Build`
+  - `Backend | Format check (Black)`
+  - `Backend | Run tests (Pytest)` (non-integration suite only)
+- Integration gates (`.github/workflows/integration.yml`) with split execution:
+  - PR/manual smoke scope:
+    - `Integration | Backend realtime smoke`
+    - `Integration | Frontend E2E smoke`
+  - `main` push, nightly schedule, or manual full scope:
+    - `Integration | Backend realtime full`
+    - `Integration | Frontend E2E full`
+
+Recommended branch protection policy:
+
+- Require all fast-gate checks and both integration smoke checks on PRs.
+- Keep full integration jobs informational initially; promote to required after flake stabilization.
+
 ## CI Parity Checks
 
-These commands match the GitHub Actions CI workflow:
+These commands match GitHub Actions behavior:
 
 Frontend:
 
@@ -139,6 +172,9 @@ cd frontend
 npm ci
 npm test
 npm run build
+npx playwright install chromium
+npm run test:e2e:smoke
+npm run test:e2e:full
 ```
 
 Backend:
@@ -147,8 +183,14 @@ Backend:
 cd backend
 pip install -r requirements.txt -r requirements-dev.txt
 black --check app tests
-PYTHONPATH=. pytest -q tests
+PYTHONPATH=. pytest -q tests --ignore=tests/integration
+PYTHONPATH=. pytest -q tests/integration -m smoke
+PYTHONPATH=. pytest -q tests/integration
 ```
+
+## CI Troubleshooting
+
+- Troubleshooting guide: `docs/ci-troubleshooting.md`
 
 ## Offline Deployment (Air-Gapped)
 
@@ -173,7 +215,7 @@ This produces:
 Copy:
 
 - the full project directory (including `offline/bundles/<target>-amd64/`)
-- optional: copy `.env` if you want to reuse existing vault secrets
+- optional: copy `.env` if you want to reuse existing deployment secrets
 
 SCP examples:
 
@@ -230,11 +272,11 @@ P0 hardening is complete as of **February 10, 2026**:
 - strict server-side participant authorization is enforced for REST and WebSocket message paths,
 - WebSocket identity binding no longer trusts client-supplied `user_id`,
 - WebSocket query-token auth is removed (cookie-only),
-- raw vault-key storage in `sessionStorage` is removed (memory-only runtime cache).
+- raw master-key storage in `sessionStorage` is removed (memory-only runtime cache).
 
 P1 hardening is also complete as of **February 10, 2026**:
 
-- vault lock now preserves PIN setup by default,
+- client lock now preserves PIN setup by default,
 - REST fallback send path is aligned to `POST /api/messages`,
 - offline bundle scripts generate supported `FAILURE_MODE=ip_temp`,
 - backend startup fails fast on missing auth secrets or invalid failure mode,
@@ -254,9 +296,9 @@ Breaking client contract changes:
 
 ## Planned Improvements
 
-1. Add end-to-end reconnect/resubscribe integration tests against a live WebSocket server.
-2. Add deployment-level override knobs for payload/rate limits where operators need tuning.
-3. Expand frontend queue replay tests for intermittent connectivity scenarios.
+1. Add additional full-integration scenarios for group membership race + duplicate event idempotency.
+2. Promote full integration checks to required branch protection once flake rates are acceptable.
+3. Add deployment-level override knobs for payload/rate limits where operators need tuning.
 
 ## Language and License
 
