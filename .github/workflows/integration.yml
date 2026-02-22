@@ -194,6 +194,10 @@ jobs:
           KDF_SALT: ${{ env.KDF_SALT }}
           JWT_SECRET: ${{ env.JWT_SECRET }}
           FRONTEND_URL: ${{ env.FRONTEND_URL }}
+          HTTP_RATE_LIMIT_REQUESTS_PER_MINUTE: 600
+          HTTP_RATE_LIMIT_BURST_SIZE: 120
+          AUTH_RATE_LIMIT_REQUESTS_PER_MINUTE: 240
+          AUTH_RATE_LIMIT_BURST_SIZE: 60
         run: |
           nohup python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 > ../backend-ci.log 2>&1 &
           echo $! > ../backend-ci.pid
@@ -426,6 +430,10 @@ jobs:
           KDF_SALT: ${{ env.KDF_SALT }}
           JWT_SECRET: ${{ env.JWT_SECRET }}
           FRONTEND_URL: ${{ env.FRONTEND_URL }}
+          HTTP_RATE_LIMIT_REQUESTS_PER_MINUTE: 600
+          HTTP_RATE_LIMIT_BURST_SIZE: 120
+          AUTH_RATE_LIMIT_REQUESTS_PER_MINUTE: 240
+          AUTH_RATE_LIMIT_BURST_SIZE: 60
         run: |
           nohup python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 > ../backend-ci.log 2>&1 &
           echo $! > ../backend-ci.pid

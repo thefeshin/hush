@@ -41,6 +41,10 @@ class Settings(BaseSettings):
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
     VAULT_TOKEN_EXPIRE_MINUTES: int = 5
     PASSWORD_MIN_LENGTH: int = 8
+    HTTP_RATE_LIMIT_REQUESTS_PER_MINUTE: int = 60
+    HTTP_RATE_LIMIT_BURST_SIZE: int = 10
+    AUTH_RATE_LIMIT_REQUESTS_PER_MINUTE: int = 10
+    AUTH_RATE_LIMIT_BURST_SIZE: int = 3
 
     # Security Policy (set at deployment)
     MAX_AUTH_FAILURES: int = 5
@@ -88,6 +92,15 @@ def validate_security_settings(active_settings: Settings) -> None:
 
     if active_settings.MAX_AUTH_FAILURES < 1:
         errors.append("MAX_AUTH_FAILURES must be >= 1")
+
+    for field_name in (
+        "HTTP_RATE_LIMIT_REQUESTS_PER_MINUTE",
+        "HTTP_RATE_LIMIT_BURST_SIZE",
+        "AUTH_RATE_LIMIT_REQUESTS_PER_MINUTE",
+        "AUTH_RATE_LIMIT_BURST_SIZE",
+    ):
+        if getattr(active_settings, field_name, 0) < 1:
+            errors.append(f"{field_name} must be >= 1")
 
     if (
         active_settings.FAILURE_MODE == "ip_temp"
