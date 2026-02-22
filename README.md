@@ -25,7 +25,9 @@ HUSH is a self-hosted private messaging vault focused on client-side cryptograph
 - [Guided deployment (recommended)](#guided-deployment-recommended)
 - [Manual Docker deployment](#manual-docker-deployment)
 - [Local Development (Manual, No hush.sh local mode)](#local-development-manual-no-hushsh-local-mode)
+- [CI Quality Gates](#ci-quality-gates)
 - [CI Parity Checks](#ci-parity-checks)
+- [CI Troubleshooting](#ci-troubleshooting)
 - [Offline Deployment (Air-Gapped)](#offline-deployment-air-gapped)
 - [On internet-connected machine](#on-internet-connected-machine)
 - [Transfer to air-gapped machine](#transfer-to-air-gapped-machine)
@@ -128,9 +130,30 @@ npm run dev
 
 Frontend runs at `http://localhost:3000` (configured in `frontend/vite.config.ts`).
 
+## CI Quality Gates
+
+The repository now uses two CI workflows:
+
+- Fast gates (`.github/workflows/ci.yml`) on every `push`, `pull_request`, and manual dispatch:
+  - `Frontend | Test and Build`
+  - `Backend | Format check (Black)`
+  - `Backend | Run tests (Pytest)` (non-integration suite only)
+- Integration gates (`.github/workflows/integration.yml`) with split execution:
+  - PR/manual smoke scope:
+    - `Integration | Backend realtime smoke`
+    - `Integration | Frontend E2E smoke`
+  - `main` push, nightly schedule, or manual full scope:
+    - `Integration | Backend realtime full`
+    - `Integration | Frontend E2E full`
+
+Recommended branch protection policy:
+
+- Require all fast-gate checks and both integration smoke checks on PRs.
+- Keep full integration jobs informational initially; promote to required after flake stabilization.
+
 ## CI Parity Checks
 
-These commands match the GitHub Actions CI workflow:
+These commands match GitHub Actions behavior:
 
 Frontend:
 
@@ -139,6 +162,9 @@ cd frontend
 npm ci
 npm test
 npm run build
+npx playwright install chromium
+npm run test:e2e:smoke
+npm run test:e2e:full
 ```
 
 Backend:
@@ -147,8 +173,14 @@ Backend:
 cd backend
 pip install -r requirements.txt -r requirements-dev.txt
 black --check app tests
-PYTHONPATH=. pytest -q tests
+PYTHONPATH=. pytest -q tests --ignore=tests/integration
+PYTHONPATH=. pytest -q tests/integration -m smoke
+PYTHONPATH=. pytest -q tests/integration
 ```
+
+## CI Troubleshooting
+
+- Troubleshooting guide: `docs/ci-troubleshooting.md`
 
 ## Offline Deployment (Air-Gapped)
 
@@ -254,9 +286,9 @@ Breaking client contract changes:
 
 ## Planned Improvements
 
-1. Add end-to-end reconnect/resubscribe integration tests against a live WebSocket server.
-2. Add deployment-level override knobs for payload/rate limits where operators need tuning.
-3. Expand frontend queue replay tests for intermittent connectivity scenarios.
+1. Add additional full-integration scenarios for group membership race + duplicate event idempotency.
+2. Promote full integration checks to required branch protection once flake rates are acceptable.
+3. Add deployment-level override knobs for payload/rate limits where operators need tuning.
 
 ## Language and License
 

@@ -43,6 +43,9 @@ coverage/
 .coverage
 htmlcov/
 .pytest_cache/
+playwright-report/
+frontend/playwright-report/
+frontend/test-results/
 
 # Build
 build/
