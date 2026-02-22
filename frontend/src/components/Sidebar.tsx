@@ -125,6 +125,9 @@ export function Sidebar({ isConversationRoute = false, activeTab }: SidebarProps
               conversations.map(conversation => (
                 <div
                   key={conversation.conversationId}
+                  data-testid="conversation-row"
+                  data-conversation-id={conversation.conversationId}
+                  data-participant-username={conversation.participantUsername}
                   className={`flex cursor-pointer items-center border-b border-border px-4 py-3 transition-colors max-[480px]:px-3 max-[480px]:py-2 ${conversation.conversationId === activeConversationId ? 'border-l-[3px] border-l-accent bg-bg-tertiary' : 'hover:bg-bg-tertiary'}`}
                   onClick={() => {
                     setActiveConversation(conversation.conversationId);
