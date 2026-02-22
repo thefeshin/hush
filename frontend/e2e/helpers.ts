@@ -214,6 +214,15 @@ export async function bootstrapDirectConversation(
 export async function openConversation(page: Page, otherUsername: string): Promise<void> {
   await page.goto('/conversations');
 
+  // A hard navigation clears in-memory vault key; unlock again when needed.
+  const vaultInput = page.locator('#words');
+  if (await vaultInput.isVisible({ timeout: 2000 }).catch(() => false)) {
+    throw new Error(
+      `Vault re-unlock required before opening conversation '${otherUsername}'. ` +
+      `Use openConversationWithAuth(...) in e2e flows that perform full page navigations.`,
+    );
+  }
+
   const targetByUsername = page.getByText(otherUsername, { exact: true }).first();
 
   try {
@@ -221,6 +230,35 @@ export async function openConversation(page: Page, otherUsername: string): Promi
     await targetByUsername.click();
   } catch {
     // Fallback: some runs can render conversation rows before friendly username hydration.
+    const firstConversationRow = page.locator('[data-testid="conversation-row"]').first();
+    await expect(firstConversationRow).toBeVisible({ timeout: 20000 });
+    await firstConversationRow.click();
+  }
+
+  await expect(page).toHaveURL(/\/conversations\/id\//, { timeout: 10000 });
+}
+
+export async function openConversationWithAuth(
+  page: Page,
+  otherUsername: string,
+  username: string,
+  password: string,
+): Promise<void> {
+  await page.goto('/conversations');
+
+  // Full reload can land on vault entry for existing authenticated sessions.
+  const vaultInput = page.locator('#words');
+  if (await vaultInput.isVisible({ timeout: 2000 }).catch(() => false)) {
+    await unlockVaultAndEnterChat(page, username, password);
+    await page.goto('/conversations');
+  }
+
+  const targetByUsername = page.getByText(otherUsername, { exact: true }).first();
+
+  try {
+    await expect(targetByUsername).toBeVisible({ timeout: 6000 });
+    await targetByUsername.click();
+  } catch {
     const firstConversationRow = page.locator('[data-testid="conversation-row"]').first();
     await expect(firstConversationRow).toBeVisible({ timeout: 20000 });
     await firstConversationRow.click();
