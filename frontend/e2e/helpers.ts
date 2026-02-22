@@ -320,9 +320,37 @@ export async function openConversationWithAuth(
 
   const createConversationViaContacts = async (): Promise<void> => {
     await page.goto('/contacts');
-    await expect(page.getByRole('button', { name: 'Add Contact' })).toBeVisible({ timeout: 20000 });
 
-    await page.getByRole('button', { name: 'Add Contact' }).click();
+    const addContactNavButton = page.getByRole('button', { name: 'Add Contact' }).first();
+    if (!(await addContactNavButton.isVisible({ timeout: 2000 }).catch(() => false))) {
+      const vaultVisible = await page.locator('#words').first().isVisible().catch(() => false);
+      const pinVisible = await page.locator('#pin').first().isVisible().catch(() => false);
+      const loginVisible = await page.getByLabel('Username').first().isVisible().catch(() => false);
+
+      if (vaultVisible) {
+        await unlockVaultAndEnterChat(page, username, password);
+      } else if (pinVisible) {
+        const cancelButton = page.getByRole('button', { name: /^cancel$/i }).first();
+        if (await cancelButton.isVisible({ timeout: 3000 }).catch(() => false)) {
+          await cancelButton.click();
+          await expect(page.locator('#words')).toBeVisible({ timeout: 20000 });
+          await unlockVaultAndEnterChat(page, username, password);
+        } else {
+          throw new Error(`PIN entry detected during contacts fallback without cancel path (url=${page.url()})`);
+        }
+      } else if (loginVisible) {
+        await page.getByLabel('Username').fill(username);
+        await page.getByLabel('Password').fill(password);
+        await page.getByRole('button', { name: 'Login' }).click();
+        await expect(page).toHaveURL(/\/conversations/, { timeout: 20000 });
+      }
+
+      await page.goto('/contacts');
+    }
+
+    await expect(addContactNavButton).toBeVisible({ timeout: 20000 });
+
+    await addContactNavButton.click();
 
     const usernameInput = page.getByLabel('Username');
     await expect(usernameInput).toBeVisible({ timeout: 10000 });
