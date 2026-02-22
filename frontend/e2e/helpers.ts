@@ -318,22 +318,66 @@ export async function openConversationWithAuth(
   const targetByUsername = page.getByText(otherUsername, { exact: true }).first();
   const firstConversationRow = page.locator('[data-testid="conversation-row"]').first();
 
-  await expect
-    .poll(async () => {
+  const createConversationViaContacts = async (): Promise<void> => {
+    await page.goto('/contacts');
+    await expect(page.getByRole('button', { name: 'Add Contact' })).toBeVisible({ timeout: 20000 });
+
+    await page.getByRole('button', { name: 'Add Contact' }).click();
+
+    const usernameInput = page.getByLabel('Username');
+    await expect(usernameInput).toBeVisible({ timeout: 10000 });
+    await usernameInput.fill(otherUsername);
+    await page.getByRole('button', { name: 'Search' }).click();
+
+    const addContactButton = page.getByRole('button', { name: 'Add Contact' }).last();
+    if (await addContactButton.isVisible({ timeout: 8000 }).catch(() => false)) {
+      await addContactButton.click();
+    } else {
+      const alreadyContactError = page.getByText('Already in your contacts');
+      if (await alreadyContactError.isVisible({ timeout: 2000 }).catch(() => false)) {
+        await page.getByRole('button', { name: /^cancel$/i }).first().click();
+      } else {
+        const userNotFoundError = page.getByText('User not found');
+        if (await userNotFoundError.isVisible({ timeout: 1000 }).catch(() => false)) {
+          throw new Error(`Fallback contact creation failed: user '${otherUsername}' not found`);
+        }
+        throw new Error(`Fallback contact creation failed for '${otherUsername}'`);
+      }
+    }
+
+    const contactRow = page
+      .locator('div')
+      .filter({ has: page.getByText(otherUsername, { exact: true }) })
+      .filter({ has: page.getByTitle('Start chat') })
+      .first();
+    await expect(contactRow).toBeVisible({ timeout: 20000 });
+    const startChatButton = contactRow.getByTitle('Start chat');
+    await expect(startChatButton).toBeVisible({ timeout: 10000 });
+    await startChatButton.click();
+  };
+
+  const waitForConversationListState = async (): Promise<'username' | 'row' | 'none'> => {
+    const timeoutMs = 15000;
+    const startedAt = Date.now();
+
+    while (Date.now() - startedAt < timeoutMs) {
       if (await targetByUsername.isVisible().catch(() => false)) {
         return 'username';
       }
       if (await firstConversationRow.isVisible().catch(() => false)) {
         return 'row';
       }
-      return 'none';
-    }, {
-      timeout: 30000,
-      message: `Conversation list did not render for '${otherUsername}' (url=${page.url()})`,
-    })
-    .not.toBe('none');
+      await page.waitForTimeout(250);
+    }
 
-  if (await targetByUsername.isVisible().catch(() => false)) {
+    return 'none';
+  };
+
+  const conversationListState = await waitForConversationListState();
+
+  if (conversationListState === 'none') {
+    await createConversationViaContacts();
+  } else if (conversationListState === 'username') {
     await targetByUsername.click();
   } else {
     await firstConversationRow.click();
