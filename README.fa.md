@@ -1,19 +1,29 @@
-# HUSH - مخزن چت رمزنگاری‌شده با معماری Zero-Knowledge
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset=".github/images/hush-banner-black.png">
+    <source media="(prefers-color-scheme: dark)" srcset=".github/images/hush-banner-white.png">
+    <img src=".github/images/hush-banner-black.png" alt="HUSH" width="860">
+  </picture>
+</p>
 
-[![GitHub Stars](https://img.shields.io/github/stars/thefeshin/hush?style=for-the-badge)](https://github.com/thefeshin/hush/stargazers)
-[![GitHub Forks](https://img.shields.io/github/forks/thefeshin/hush?style=for-the-badge)](https://github.com/thefeshin/hush/network/members)
-[![License](https://img.shields.io/github/license/thefeshin/hush?style=for-the-badge)](https://github.com/thefeshin/hush/blob/main/LICENSE)
+<p align="center">
+  <a href="https://github.com/thefeshin/hush/stargazers"><img src="https://img.shields.io/github/stars/thefeshin/hush?style=flat-square" alt="GitHub Stars"></a>
+  <a href="https://github.com/thefeshin/hush/network/members"><img src="https://img.shields.io/github/forks/thefeshin/hush?style=flat-square" alt="GitHub Forks"></a>
+  <a href="https://github.com/thefeshin/hush/blob/main/LICENSE"><img src="https://img.shields.io/github/license/thefeshin/hush?style=flat-square" alt="License"></a>
+</p>
 
-![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white)
-![React](https://img.shields.io/badge/React-20232A?style=for-the-badge&logo=react&logoColor=61DAFB)
-![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white)
-![PostgreSQL](https://img.shields.io/badge/PostgreSQL-316192?style=for-the-badge&logo=postgresql&logoColor=white)
-![Docker](https://img.shields.io/badge/Docker-2496ED?style=for-the-badge&logo=docker&logoColor=white)
-![Nginx](https://img.shields.io/badge/Nginx-009639?style=for-the-badge&logo=nginx&logoColor=white)
+<p align="center">
+  <img src="https://img.shields.io/badge/FastAPI-009688?style=flat-square&logo=fastapi&logoColor=white" alt="FastAPI">
+  <img src="https://img.shields.io/badge/React-20232A?style=flat-square&logo=react&logoColor=61DAFB" alt="React">
+  <img src="https://img.shields.io/badge/TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript">
+  <img src="https://img.shields.io/badge/PostgreSQL-316192?style=flat-square&logo=postgresql&logoColor=white" alt="PostgreSQL">
+  <img src="https://img.shields.io/badge/Docker-2496ED?style=flat-square&logo=docker&logoColor=white" alt="Docker">
+  <img src="https://img.shields.io/badge/Nginx-009639?style=flat-square&logo=nginx&logoColor=white" alt="Nginx">
+</p>
 
 [English](README.md) | فارسی | [License](LICENSE)
 
-HUSH یک «گاوصندوق پیام‌رسانی خصوصی» خودمیزبان است که روی رمزنگاریِ سمتِ کلاینت و حداقل‌کردنِ نیاز به اعتماد به سرور تمرکز دارد. بک‌اند صرفاً نقش رله را برای جابه‌جاییِ payloadهای رمزگذاری‌شده انجام می‌دهد و فقط متادیتای لازم برای routing، discovery و مدیریت session را نگه می‌دارد. این پروژه با درنظرگرفتن واقعیت اینترنت ایران ساخته شده: قطع‌و‌وصل‌های تکراری، فیلترینگ، اختلال در packetها، و دوره‌هایی که حتی SMS هم می‌تواند محدود، غیرقابل اتکا، یا در دسترس نباشد. در چنین شرایطی معمولاً فرض می‌شود پیام‌رسان‌های داخلی تحت شنود هستند و همین باعث می‌شود گزینه‌های قابل‌اعتمادِ داخل کشور برای ارتباط خصوصی خیلی محدود باشند.
+HUSH یک رله پیام‌رسانی خصوصیِ خودمیزبان است که روی رمزنگاریِ سمتِ کلاینت و حداقل‌کردنِ نیاز به اعتماد به سرور تمرکز دارد. بک‌اند صرفاً نقش رله را برای جابه‌جاییِ payloadهای رمزگذاری‌شده انجام می‌دهد و فقط متادیتای لازم برای routing، discovery و مدیریت session را نگه می‌دارد. این پروژه باید «رله چت با رمزنگاری سمت کلاینت» در نظر گرفته شود، نه یک «گاوصندوق Zero-Knowledge» به‌معنای سخت‌گیرانه‌ی رمزنگاری. این پروژه با درنظرگرفتن واقعیت اینترنت ایران ساخته شده: قطع‌و‌وصل‌های تکراری، فیلترینگ، اختلال در packetها، و دوره‌هایی که حتی SMS هم می‌تواند محدود، غیرقابل اتکا، یا در دسترس نباشد. در چنین شرایطی معمولاً فرض می‌شود پیام‌رسان‌های داخلی تحت شنود هستند و همین باعث می‌شود گزینه‌های قابل‌اعتمادِ داخل کشور برای ارتباط خصوصی خیلی محدود باشند.
 
 ## فهرست مطالب
 
@@ -297,11 +307,11 @@ docker compose down -v
 - کنترل دسترسی مبتنی بر عضویت گفتگو برای مسیرهای REST و WebSocket اعمال شد،
 - مسیر `subscribe_user` دیگر به `user_id` ارسالی کلاینت اعتماد نمی‌کند،
 - احراز هویت WebSocket با query token حذف شد (فقط cookie)،
-- نگهداری raw vault key در `sessionStorage` حذف و به حافظه‌ی runtime محدود شد.
+- نگهداری raw master key در `sessionStorage` حذف و به حافظه‌ی runtime محدود شد.
 
 فاز P1 نیز در **۱۰ فوریه ۲۰۲۶** تکمیل شده است:
 
-- قفل کردن Vault به‌صورت پیش‌فرض تنظیم PIN را حذف نمی‌کند،
+- قفل کلاینت به‌صورت پیش‌فرض تنظیم PIN را حذف نمی‌کند،
 - مسیر fallback پیام‌ها با `POST /api/messages` هم‌راستا شد،
 - اسکریپت‌های آفلاین مقدار معتبر `FAILURE_MODE=ip_temp` تولید می‌کنند،
 - backend در صورت نبود secretهای ضروری یا `FAILURE_MODE` نامعتبر، در startup متوقف می‌شود،
