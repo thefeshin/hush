@@ -246,21 +246,96 @@ export async function openConversationWithAuth(
 ): Promise<void> {
   await page.goto('/conversations');
 
-  // Full reload can land on vault entry for existing authenticated sessions.
-  const vaultInput = page.locator('#words');
-  if (await vaultInput.isVisible({ timeout: 2000 }).catch(() => false)) {
+  const detectEntryState = async (): Promise<'vault' | 'pin' | 'login' | 'conversation' | 'empty' | 'unknown'> => {
+    const vaultVisible = await page.locator('#words').first().isVisible().catch(() => false);
+    if (vaultVisible) {
+      return 'vault';
+    }
+
+    const pinInputVisible = await page.locator('#pin').first().isVisible().catch(() => false);
+    const unlockButtonVisible = await page.getByRole('button', { name: /^unlock$/i }).first().isVisible().catch(() => false);
+    if (pinInputVisible && unlockButtonVisible) {
+      return 'pin';
+    }
+
+    const loginUsernameVisible = await page.getByLabel('Username').first().isVisible().catch(() => false);
+    const loginPasswordVisible = await page.getByLabel('Password').first().isVisible().catch(() => false);
+    if (loginUsernameVisible && loginPasswordVisible) {
+      return 'login';
+    }
+
+    const conversationRowVisible = await page.locator('[data-testid="conversation-row"]').first().isVisible().catch(() => false);
+    if (conversationRowVisible) {
+      return 'conversation';
+    }
+
+    const emptyStateVisible = await page.getByText('No conversations yet').first().isVisible().catch(() => false);
+    if (emptyStateVisible) {
+      return 'empty';
+    }
+
+    return 'unknown';
+  };
+
+  const waitForEntryState = async (): Promise<'vault' | 'pin' | 'login' | 'conversation' | 'empty'> => {
+    const timeoutMs = 25000;
+    const startedAt = Date.now();
+
+    while (Date.now() - startedAt < timeoutMs) {
+      const state = await detectEntryState();
+      if (state !== 'unknown') {
+        return state;
+      }
+      await page.waitForTimeout(250);
+    }
+
+    throw new Error(`Unable to determine conversation entry state (url=${page.url()})`);
+  };
+
+  const initialState = await waitForEntryState();
+
+  if (initialState === 'vault') {
     await unlockVaultAndEnterChat(page, username, password);
+    await page.goto('/conversations');
+  } else if (initialState === 'pin') {
+    const cancelButton = page.getByRole('button', { name: /^cancel$/i });
+    if (await cancelButton.first().isVisible().catch(() => false)) {
+      await cancelButton.first().click();
+      await expect(page.locator('#words')).toBeVisible({ timeout: 20000 });
+      await unlockVaultAndEnterChat(page, username, password);
+      await page.goto('/conversations');
+    } else {
+      throw new Error(`PIN entry detected without cancel path for e2e auth helper (url=${page.url()})`);
+    }
+  } else if (initialState === 'login') {
+    await page.getByLabel('Username').fill(username);
+    await page.getByLabel('Password').fill(password);
+    await page.getByRole('button', { name: 'Login' }).click();
+    await expect(page).toHaveURL(/\/conversations/, { timeout: 20000 });
     await page.goto('/conversations');
   }
 
   const targetByUsername = page.getByText(otherUsername, { exact: true }).first();
+  const firstConversationRow = page.locator('[data-testid="conversation-row"]').first();
 
-  try {
-    await expect(targetByUsername).toBeVisible({ timeout: 6000 });
+  await expect
+    .poll(async () => {
+      if (await targetByUsername.isVisible().catch(() => false)) {
+        return 'username';
+      }
+      if (await firstConversationRow.isVisible().catch(() => false)) {
+        return 'row';
+      }
+      return 'none';
+    }, {
+      timeout: 30000,
+      message: `Conversation list did not render for '${otherUsername}' (url=${page.url()})`,
+    })
+    .not.toBe('none');
+
+  if (await targetByUsername.isVisible().catch(() => false)) {
     await targetByUsername.click();
-  } catch {
-    const firstConversationRow = page.locator('[data-testid="conversation-row"]').first();
-    await expect(firstConversationRow).toBeVisible({ timeout: 20000 });
+  } else {
     await firstConversationRow.click();
   }
 
