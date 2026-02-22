@@ -4,6 +4,14 @@ import { VitePWA } from 'vite-plugin-pwa';
 import wasm from 'vite-plugin-wasm';
 import topLevelAwait from 'vite-plugin-top-level-await';
 
+const proxyConfig = {
+  '/api': 'http://127.0.0.1:8000',
+  '/ws': {
+    target: 'ws://127.0.0.1:8000',
+    ws: true,
+  },
+};
+
 export default defineConfig({
   plugins: [
     wasm(),
@@ -26,42 +34,42 @@ export default defineConfig({
           {
             src: 'icon-192.png',
             sizes: '192x192',
-            type: 'image/png'
+            type: 'image/png',
           },
           {
             src: 'icon-512.png',
             sizes: '512x512',
-            type: 'image/png'
-          }
-        ]
-      }
-    })
+            type: 'image/png',
+          },
+        ],
+      },
+    }),
   ],
   server: {
-    host: 'localhost',
+    host: '127.0.0.1',
     port: 3000,
     strictPort: false,
     open: false,
-    proxy: {
-      '/api': 'http://localhost:8000',
-      '/ws': {
-        target: 'ws://localhost:8000',
-        ws: true
-      }
-    }
+    proxy: proxyConfig,
+  },
+  preview: {
+    host: '127.0.0.1',
+    port: 3000,
+    strictPort: true,
+    proxy: proxyConfig,
   },
   build: {
     target: 'esnext',
-    sourcemap: false // No sourcemaps in production
+    sourcemap: false, // No sourcemaps in production
   },
   optimizeDeps: {
     exclude: ['argon2-browser'],
     esbuildOptions: {
-      target: 'esnext'
-    }
+      target: 'esnext',
+    },
   },
   worker: {
     format: 'es',
-    plugins: () => [wasm(), topLevelAwait()]
-  }
+    plugins: () => [wasm(), topLevelAwait()],
+  },
 });

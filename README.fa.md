@@ -25,7 +25,9 @@ HUSH یک «گاوصندوق پیام‌رسانی خصوصی» خودمیزبا
 - [روش پیشنهادی (تعامل‌محور)](#fa-online-guided)
 - [روش دستی Docker](#fa-online-manual)
 - [توسعه محلی دستی (بدون حالت local در hush.sh)](#fa-local-development)
+- [گیت‌های کیفیت CI](#fa-ci-gates)
 - [بررسی‌های هم‌راستا با CI](#fa-ci-parity)
+- [راهنمای عیب‌یابی CI](#fa-ci-troubleshooting)
 - [استقرار آفلاین (Air-Gapped)](#fa-offline-deployment)
 - [روی ماشین دارای اینترنت](#fa-offline-build)
 - [انتقال به ماشین آفلاین](#fa-offline-transfer)
@@ -145,11 +147,34 @@ npm run dev
 
 فرانت روی `http://localhost:3000` بالا می‌آید.
 
+<a id="fa-ci-gates"></a>
+
+## گیت‌های کیفیت CI
+
+در حال حاضر دو workflow مجزا دارید:
+
+- گیت‌های سریع (`.github/workflows/ci.yml`) روی همه‌ی `push`ها، `pull_request` و اجرای دستی:
+  - `Frontend | Test and Build`
+  - `Backend | Format check (Black)`
+  - `Backend | Run tests (Pytest)` (فقط تست‌های غیر-integration)
+- گیت‌های integration (`.github/workflows/integration.yml`) با تفکیک trigger:
+  - برای PR/manual smoke:
+    - `Integration | Backend realtime smoke`
+    - `Integration | Frontend E2E smoke`
+  - برای `main`، اجرای nightly و manual full:
+    - `Integration | Backend realtime full`
+    - `Integration | Frontend E2E full`
+
+پیشنهاد branch protection:
+
+- همه‌ی گیت‌های سریع + هر دو smoke integration روی PR اجباری باشند.
+- full integration ابتدا informational بماند و بعد از پایدار شدن flake-rate اجباری شود.
+
 <a id="fa-ci-parity"></a>
 
 ## بررسی‌های هم‌راستا با CI
 
-این دستورات با workflow مربوط به GitHub Actions در CI یکسان هستند:
+این دستورات معادل اجرای CI هستند:
 
 Frontend:
 
@@ -158,6 +183,9 @@ cd frontend
 npm ci
 npm test
 npm run build
+npx playwright install chromium
+npm run test:e2e:smoke
+npm run test:e2e:full
 ```
 
 Backend:
@@ -166,8 +194,16 @@ Backend:
 cd backend
 pip install -r requirements.txt -r requirements-dev.txt
 black --check app tests
-PYTHONPATH=. pytest -q tests
+PYTHONPATH=. pytest -q tests --ignore=tests/integration
+PYTHONPATH=. pytest -q tests/integration -m smoke
+PYTHONPATH=. pytest -q tests/integration
 ```
+
+<a id="fa-ci-troubleshooting"></a>
+
+## راهنمای عیب‌یابی CI
+
+- راهنمای کامل: `docs/ci-troubleshooting.md`
 
 <a id="fa-offline-deployment"></a>
 
@@ -287,9 +323,9 @@ docker compose down -v
 
 ## برنامه‌های بعدی
 
-1. افزودن تست‌های یکپارچه end-to-end برای سناریوهای reconnect/resubscribe با WebSocket واقعی.
-2. افزودن امکان تنظیم‌پذیری deployment-level برای محدودیت‌های payload/rate در صورت نیاز عملیاتی.
-3. گسترش تست‌های frontend برای بازپخش صف پیام در شرایط اتصال ناپایدار.
+1. افزودن سناریوهای full-integration بیشتر برای raceهای عضویت گروه و idempotency رویدادهای تکراری.
+2. اجباری‌کردن full integration در branch protection بعد از پایدار شدن flake-rate.
+3. افزودن امکان تنظیم‌پذیری deployment-level برای محدودیت‌های payload/rate در صورت نیاز عملیاتی.
 
 <a id="fa-language-license"></a>
 

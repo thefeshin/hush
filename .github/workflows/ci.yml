@@ -5,6 +5,10 @@ on:
   pull_request:
   workflow_dispatch:
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   frontend:
     name: Frontend | Test and Build
@@ -83,4 +87,4 @@ jobs:
         run: pip install -r backend/requirements.txt -r backend/requirements-dev.txt
 
       - name: Backend | Run test suite
-        run: PYTHONPATH=backend pytest -q backend/tests
+        run: PYTHONPATH=backend pytest -q backend/tests --ignore=backend/tests/integration
