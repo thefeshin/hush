@@ -297,7 +297,7 @@ class LiveIntegrationHarness:
         return int(count)
 
 
-@pytest_asyncio.fixture(scope="session")
+@pytest_asyncio.fixture
 async def db_pool() -> asyncpg.Pool:
     pool = await asyncpg.create_pool(
         DATABASE_URL,
