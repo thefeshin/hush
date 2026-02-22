@@ -97,6 +97,10 @@ export AUTH_HASH=3ZtXDrh4w/Ho06Orq1sjNKbWG64efDQLenFXGIyZkS0=
 export KDF_SALT=MDEyMzQ1Njc4OWFiY2RlZg==
 export JWT_SECRET=ci-jwt-secret
 export FRONTEND_URL=http://127.0.0.1:3000
+export HTTP_RATE_LIMIT_REQUESTS_PER_MINUTE=600
+export HTTP_RATE_LIMIT_BURST_SIZE=120
+export AUTH_RATE_LIMIT_REQUESTS_PER_MINUTE=240
+export AUTH_RATE_LIMIT_BURST_SIZE=60
 python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 
 # terminal 2: frontend
