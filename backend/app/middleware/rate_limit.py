@@ -4,10 +4,11 @@ This is separate from auth failure tracking
 """
 
 import time
-from collections import defaultdict
 from typing import Dict, Tuple
 from dataclasses import dataclass
 from threading import Lock
+
+from app.config import settings
 
 
 @dataclass
@@ -85,11 +86,19 @@ class RateLimiter:
 
 
 # Global rate limiter instance
-rate_limiter = RateLimiter()
+rate_limiter = RateLimiter(
+    RateLimitConfig(
+        requests_per_minute=settings.HTTP_RATE_LIMIT_REQUESTS_PER_MINUTE,
+        burst_size=settings.HTTP_RATE_LIMIT_BURST_SIZE,
+    )
+)
 
 # Stricter rate limiter for auth endpoints
 auth_rate_limiter = RateLimiter(
-    RateLimitConfig(requests_per_minute=10, burst_size=3)  # Very limited auth attempts
+    RateLimitConfig(
+        requests_per_minute=settings.AUTH_RATE_LIMIT_REQUESTS_PER_MINUTE,
+        burst_size=settings.AUTH_RATE_LIMIT_BURST_SIZE,
+    )
 )
 
 

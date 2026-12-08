@@ -43,6 +43,8 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
   const [userSubscribed, setUserSubscribed] = useState(false);
   const processedGroupEventsRef = useRef<Set<string>>(new Set());
   const sentSeenRef = useRef<Set<string>>(new Set());
+  const replayInFlightRef = useRef(false);
+  const replayRequestedRef = useRef(false);
 
   const { isAuthenticated, user } = useAuthStore();
   const { addMessage, markMessageSent, markMessageSeen, removeMessage } = useMessageStore();
@@ -255,7 +257,7 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
   ]);
 
   useEffect(() => {
-    const replayQueue = async () => {
+    const runReplay = async () => {
       if (connectionState !== ConnectionState.CONNECTED) {
         return;
       }
@@ -276,9 +278,23 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
       );
     };
 
-    replayQueue().catch((error) => {
-      console.error('Failed to process queued messages', error);
-    });
+    // Serialize replays: several triggers (connect, browser 'online', SW sync) can fire
+    // together, and overlapping processQueue runs would send the same queued message twice.
+    const replayQueue = async () => {
+      if (replayInFlightRef.current) {
+        replayRequestedRef.current = true;
+        return;
+      }
+      replayInFlightRef.current = true;
+      try {
+        do {
+          replayRequestedRef.current = false;
+          await runReplay();
+        } while (replayRequestedRef.current);
+      } finally {
+        replayInFlightRef.current = false;
+      }
+    };
 
     const handleSyncRequest = () => {
       replayQueue().catch((error) => {
@@ -286,10 +302,16 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
       });
     };
 
+    handleSyncRequest();
+
+    // A brief network drop may never close the WebSocket, so connectionState never
+    // changes; replay on the browser's 'online' event too, or queued messages get stuck.
     window.addEventListener('hush:sync-messages', handleSyncRequest);
+    window.addEventListener('online', handleSyncRequest);
 
     return () => {
       window.removeEventListener('hush:sync-messages', handleSyncRequest);
+      window.removeEventListener('online', handleSyncRequest);
     };
   }, [connectionState, markMessageSent]);
 

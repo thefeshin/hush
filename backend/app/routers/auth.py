@@ -85,18 +85,25 @@ def hash_refresh_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+def should_use_secure_cookies() -> bool:
+    """Use secure cookies when frontend is served over HTTPS."""
+    frontend_url = (settings.FRONTEND_URL or "").strip().lower()
+    return frontend_url.startswith("https://")
+
+
 def set_auth_cookies(
     response: Response, access_token: str, refresh_token: str, access_expires: int
 ):
     """Set authentication cookies"""
     refresh_expires = settings.REFRESH_TOKEN_EXPIRE_DAYS * 24 * 60 * 60
+    use_secure_cookies = should_use_secure_cookies()
 
     # Set access_token for API endpoints
     response.set_cookie(
         key="access_token",
         value=access_token,
         httponly=True,
-        secure=True,
+        secure=use_secure_cookies,
         samesite="strict",
         path="/api",
         max_age=access_expires,
@@ -107,7 +114,7 @@ def set_auth_cookies(
         key="access_token",
         value=access_token,
         httponly=True,
-        secure=True,
+        secure=use_secure_cookies,
         samesite="strict",
         path="/ws",
         max_age=access_expires,
@@ -117,7 +124,7 @@ def set_auth_cookies(
         key="refresh_token",
         value=refresh_token,
         httponly=True,
-        secure=True,
+        secure=use_secure_cookies,
         samesite="strict",
         path="/api/auth/refresh",
         max_age=refresh_expires,

@@ -50,3 +50,9 @@ frontend/test-results/
 # Build
 build/
 *.egg-info/
+
+# AI assistant config, plans and working notes (never commit)
+.claude/
+PLAN.md
+ROADMAP.md
+implementation/
