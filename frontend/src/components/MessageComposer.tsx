@@ -9,6 +9,7 @@ import { useMessageStore } from '../stores/messageStore';
 import { useConversationStore } from '../stores/conversationStore';
 import { useCrypto } from '../crypto/CryptoContext';
 import { useWebSocket } from '../hooks/useWebSocket';
+import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { saveMessage } from '../services/storage';
 import { queueMessage } from '../services/messageQueue';
 import { getGroupState } from '../services/api';
@@ -32,7 +33,11 @@ export function MessageComposer({ conversationId, participantId, conversationKin
   const { addPendingMessage, markMessageSent, markMessageFailed } = useMessageStore();
   const { updateLastMessage, getConversation, upsertConversation } = useConversationStore();
   const { getConversationKey, getGroupKey, encryptMessage } = useCrypto();
-  const { sendMessage, isConnected } = useWebSocket();
+  const { sendMessage, isConnected: isSocketConnected } = useWebSocket();
+  const isOnline = useOnlineStatus();
+  // The socket can report CONNECTED for a while after the network drops; sending over it
+  // then stalls until the ack timeout. Treat browser-offline as offline and queue instead.
+  const isConnected = isSocketConnected && isOnline;
 
   const focusComposerInput = () => {
     requestAnimationFrame(() => {
@@ -110,7 +115,7 @@ export function MessageComposer({ conversationId, participantId, conversationKin
         : await getConversationKey(user.id, participantId || '');
       const encrypted = await encryptMessage(conversationKey, payloadString);
 
-      if (isConnected) {
+      if (isConnected && navigator.onLine) {
         try {
           const result = await sendMessage(
             conversationId,

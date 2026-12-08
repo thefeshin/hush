@@ -118,8 +118,15 @@ async function fetchCurrentUser(api: APIRequestContext): Promise<{ id: string; u
   return await response.json() as { id: string; username: string };
 }
 
-async function unlockVaultAndEnterChat(page: Page, username: string, password: string): Promise<void> {
-  await page.goto('/');
+async function unlockVaultAndEnterChat(
+  page: Page,
+  username: string,
+  password: string,
+  options: { navigate?: boolean } = {},
+): Promise<void> {
+  if (options.navigate ?? true) {
+    await page.goto('/');
+  }
 
   const vaultInput = page.locator('#words');
   await expect(vaultInput).toBeVisible({ timeout: 20000 });
@@ -294,16 +301,16 @@ export async function openConversationWithAuth(
 
   const initialState = await waitForEntryState();
 
+  // NOTE: every full page load (page.goto/reload) resets the app to the vault-entry
+  // screen because the vault key lives in memory only. After unlocking we must stay
+  // inside the SPA and use in-app navigation, never page.goto().
   if (initialState === 'vault') {
-    await unlockVaultAndEnterChat(page, username, password);
-    await page.goto('/conversations');
+    await unlockVaultAndEnterChat(page, username, password, { navigate: false });
   } else if (initialState === 'pin') {
     const cancelButton = page.getByRole('button', { name: /^cancel$/i });
     if (await cancelButton.first().isVisible().catch(() => false)) {
       await cancelButton.first().click();
-      await expect(page.locator('#words')).toBeVisible({ timeout: 20000 });
-      await unlockVaultAndEnterChat(page, username, password);
-      await page.goto('/conversations');
+      await unlockVaultAndEnterChat(page, username, password, { navigate: false });
     } else {
       throw new Error(`PIN entry detected without cancel path for e2e auth helper (url=${page.url()})`);
     }
@@ -312,42 +319,17 @@ export async function openConversationWithAuth(
     await page.getByLabel('Password').fill(password);
     await page.getByRole('button', { name: 'Login' }).click();
     await expect(page).toHaveURL(/\/conversations/, { timeout: 20000 });
-    await page.goto('/conversations');
   }
 
   const targetByUsername = page.getByText(otherUsername, { exact: true }).first();
   const firstConversationRow = page.locator('[data-testid="conversation-row"]').first();
 
   const createConversationViaContacts = async (): Promise<void> => {
-    await page.goto('/contacts');
+    // In-app tab navigation keeps the unlocked vault key in memory.
+    await page.getByRole('button', { name: 'Contacts', exact: true }).click();
+    await expect(page).toHaveURL(/\/contacts/, { timeout: 10000 });
 
     const addContactNavButton = page.getByRole('button', { name: 'Add Contact' }).first();
-    if (!(await addContactNavButton.isVisible({ timeout: 2000 }).catch(() => false))) {
-      const vaultVisible = await page.locator('#words').first().isVisible().catch(() => false);
-      const pinVisible = await page.locator('#pin').first().isVisible().catch(() => false);
-      const loginVisible = await page.getByLabel('Username').first().isVisible().catch(() => false);
-
-      if (vaultVisible) {
-        await unlockVaultAndEnterChat(page, username, password);
-      } else if (pinVisible) {
-        const cancelButton = page.getByRole('button', { name: /^cancel$/i }).first();
-        if (await cancelButton.isVisible({ timeout: 3000 }).catch(() => false)) {
-          await cancelButton.click();
-          await expect(page.locator('#words')).toBeVisible({ timeout: 20000 });
-          await unlockVaultAndEnterChat(page, username, password);
-        } else {
-          throw new Error(`PIN entry detected during contacts fallback without cancel path (url=${page.url()})`);
-        }
-      } else if (loginVisible) {
-        await page.getByLabel('Username').fill(username);
-        await page.getByLabel('Password').fill(password);
-        await page.getByRole('button', { name: 'Login' }).click();
-        await expect(page).toHaveURL(/\/conversations/, { timeout: 20000 });
-      }
-
-      await page.goto('/contacts');
-    }
-
     await expect(addContactNavButton).toBeVisible({ timeout: 20000 });
 
     await addContactNavButton.click();
