@@ -9,7 +9,7 @@ This file provides guidance to Claude Code when working with code in this reposi
 **Platform:** Zero-Knowledge Encrypted Chat Vault - Private peer-to-peer messaging with client-side encryption
 **Domain:** https://localhost (self-hosted)
 **Tech Stack:** FastAPI 0.109 (Python 3.12) + React 18 (TypeScript) + PostgreSQL 16 + Docker Compose
-**Status:** Initial Development
+**Status:** Feature-complete core (1:1 + group chat, disappearing messages, offline/PWA); federation planned (see PLAN.md)
 
 **Quick Reference:**
 - **API:** /api/* (proxied via Nginx)
@@ -33,10 +33,17 @@ npm run dev
 
 ### Testing
 ```bash
-pytest                              # All tests (when added)
-npm run lint                        # Frontend linting
-npm run build                       # Build validation
+# Backend (from backend/)
+black --check app tests                                   # Formatting (CI-enforced)
+PYTHONPATH=. pytest -q tests --ignore=tests/integration   # Unit tests
+PYTHONPATH=. pytest -q tests/integration                  # Live tests: needs running backend + INTEGRATION_* env
+
+# Frontend (from frontend/)
+npm test                            # Vitest unit tests
+npm run build                       # Type-check + build
+npm run test:e2e:smoke              # Playwright (needs backend + `npm run preview`)
 ```
+CI: `.github/workflows/ci.yml` (fast checks) and `integration.yml` (live smoke on PRs, full on main/nightly). See `docs/ci-troubleshooting.md` for env vars and local repro.
 
 ### Database
 ```bash
@@ -57,7 +64,7 @@ docker-compose logs -f              # Watch logs
 ## Navigation Rules
 
 ### High-Level Task (Refactoring a Flow)
-**Example:** "Refactor the thread encryption to use a different key derivation"
+**Example:** "Refactor the conversation encryption to use a different key derivation"
 
 **Chain:**
 1. Start: [.claude/indexes/workflows/CATEGORY_INDEX.md](./.claude/indexes/workflows/CATEGORY_INDEX.md)
@@ -122,7 +129,9 @@ grep -r "localhost\|https://\|http://" --include="*.py" --include="*.ts" --inclu
 - `backend/app/services/defense.py` - IP blocking, panic mode
 - `frontend/src/crypto/kdf.ts` - Vault key derivation (Argon2id)
 - `frontend/src/crypto/aes.ts` - AES-256-GCM encryption
-- `frontend/src/crypto/thread-key.ts` - Thread key derivation (HKDF)
+- `frontend/src/crypto/conversation-key.ts` - 1:1 conversation key derivation (HKDF)
+- `frontend/src/crypto/group-key.ts` - Group key derivation (HKDF over group_id + epoch)
+- `frontend/src/services/messageQueue.ts` - Offline send queue (replayed by `context/RealtimeContext.tsx`)
 - `frontend/src/services/websocket.ts` - Real-time messaging
 - `frontend/src/stores/` - Zustand state management
 
@@ -152,8 +161,8 @@ Browser Client                           Server (Zero Knowledge)
 │        ↓                        │     │  Nginx (TLS termination)    │
 │ Argon2id → Vault Key (256-bit)  │     │        ↓                    │
 │        ↓                        │     │  FastAPI Backend            │
-│ HKDF → Thread Keys              │     │  - /api/auth (hash check)   │
-│        ↓                        │     │  - /api/threads (CRUD)      │
+│ HKDF → Conversation/Group Keys  │     │  - /api/auth (hash check)   │
+│        ↓                        │     │  - /api/conversations,groups│
 │ AES-256-GCM → Encrypted Data    │────▶│  - /api/messages (store)    │
 │        ↓                        │     │  - /ws (relay only)         │
 │ IndexedDB (encrypted storage)   │     │        ↓                    │
@@ -192,7 +201,7 @@ Browser Client                           Server (Zero Knowledge)
 - **Argon2 Iterations:** 3
 - **Argon2 Parallelism:** 2
 - **AES Key Size:** 256 bits
-- **JWT Expiration:** 24 hours
+- **Access Token:** 15 min (refresh token 7 days, vault token 5 min)
 - **Default Max Auth Failures:** 5
 
 ---
@@ -229,14 +238,15 @@ Browser Client                           Server (Zero Knowledge)
 
 ### Encryption & Keys
 - **12 words MUST be normalized** (lowercase, trimmed, single spaces) before hashing
-- **Thread keys are deterministic** - HKDF(vault_key, sorted([uuid1, uuid2]))
+- **Conversation keys are deterministic** - HKDF(vault_key, sorted([uuid1, uuid2])); group keys are HKDF(vault_key, group_id:epoch)
+- **Vault key is in memory only** - any full page reload returns to the 12-word/PIN screen (matters for E2E tests: navigate in-app, don't `page.goto` after unlocking)
 - **Salt is per-deployment** - stored in .env, never regenerate without accepting data loss
 - **IndexedDB stores encrypted data** - clearing browser data loses local cache (not server data)
 
 ### Security & Defense
 - **PANIC_MODE=true** wipes DB on ANY auth failure - use carefully
 - **IP blocking is in-memory** - restarts clear temporary blocks
-- **JWT tokens have no refresh** - 24h hard expiry
+- **Short-lived access tokens** - 15 min, renewed via `/api/auth/refresh` (7-day refresh token, httpOnly cookies)
 - **CORS is restrictive** - only frontend origin allowed
 
 **Full gotchas:** [.claude/context/KNOWN_GOTCHAS.md](./.claude/context/KNOWN_GOTCHAS.md)
@@ -265,7 +275,7 @@ Browser Client                           Server (Zero Knowledge)
 ## Key Constraints
 
 **Migrations:** Schema auto-applied on startup; for changes, update `schema.sql` and redeploy
-**Testing:** Test infrastructure not yet implemented; validate with `npm run build` and manual testing
+**Testing:** pytest + Vitest + Playwright, gated in GitHub Actions; run the relevant suite before pushing
 **Security:** All encryption client-side only; server NEVER decrypts; 12-word passphrase is single point of trust
 
 ---
@@ -284,5 +294,5 @@ Self-hosted deployment - no external support
 
 ---
 
-**Version:** 1.0 | **Last Updated:** 2026-01-18 | **Context Target:** 200k
+**Version:** 1.1 | **Last Updated:** 2026-12-08 | **Context Target:** 200k
 **Architecture:** 3-Level Chain-of-Index | **Index Files:** 10
